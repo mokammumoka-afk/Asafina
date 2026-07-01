@@ -1,0 +1,85 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Alsafina Restaurant — Supabase Setup
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Run this in Supabase Dashboard → SQL Editor
+-- Supabase handles authentication (Google OAuth) only.
+-- The actual application data (orders, menu, users) lives in MongoDB —
+-- this keeps Supabase auth.users in sync with nothing extra needed,
+-- since our backend reads the Supabase JWT and syncs into MongoDB itself.
+-- ═══════════════════════════════════════════════════════════════════════════
+
+-- No custom tables required! Supabase Auth's built-in `auth.users` table
+-- is all we need on the Supabase side. Our Express backend calls
+-- supabase.auth.getUser(token) to verify JWTs, then mirrors the user
+-- into our MongoDB `users` collection via /api/auth/sync.
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- STEP 1: Enable Google OAuth Provider
+-- ─────────────────────────────────────────────────────────────────────────
+-- Go to: Supabase Dashboard → Authentication → Providers → Google
+-- 1. Toggle "Enable Sign in with Google"
+-- 2. Create OAuth credentials at https://console.cloud.google.com/apis/credentials
+--    - Application type: Web application
+--    - Authorized redirect URI: https://<YOUR_PROJECT_REF>.supabase.co/auth/v1/callback
+-- 3. Copy Client ID + Client Secret into Supabase Google provider settings
+-- 4. Save
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- STEP 2: Configure Redirect URLs
+-- ─────────────────────────────────────────────────────────────────────────
+-- Go to: Supabase Dashboard → Authentication → URL Configuration
+-- Site URL: https://your-app.vercel.app  (or http://localhost:3000 for dev)
+-- Redirect URLs (add both):
+--   http://localhost:3000/auth/callback
+--   https://your-app.vercel.app/auth/callback
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- STEP 3 (Optional): If you later want to store extra profile data in
+-- Supabase itself instead of/alongside MongoDB, here's a starter table.
+-- This is NOT required for the app to function — it's provided as an
+-- option if you want Supabase to also act as your data layer instead
+-- of MongoDB.
+-- ─────────────────────────────────────────────────────────────────────────
+
+-- CREATE TABLE IF NOT EXISTS public.profiles (
+--   id uuid REFERENCES auth.users(id) ON DELETE CASCADE PRIMARY KEY,
+--   name text,
+--   email text,
+--   photo_url text,
+--   role text DEFAULT 'customer' CHECK (role IN ('super_admin','admin','staff','customer')),
+--   points integer DEFAULT 0,
+--   created_at timestamptz DEFAULT now()
+-- );
+--
+-- ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+--
+-- CREATE POLICY "Users can view own profile"
+--   ON public.profiles FOR SELECT USING (auth.uid() = id);
+--
+-- CREATE POLICY "Users can update own profile"
+--   ON public.profiles FOR UPDATE USING (auth.uid() = id);
+--
+-- -- Auto-create a profile row whenever a new auth user signs up
+-- CREATE OR REPLACE FUNCTION public.handle_new_user()
+-- RETURNS trigger AS $$
+-- BEGIN
+--   INSERT INTO public.profiles (id, name, email, photo_url)
+--   VALUES (
+--     new.id,
+--     COALESCE(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name'),
+--     new.email,
+--     COALESCE(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture')
+--   );
+--   RETURN new;
+-- END;
+-- $$ LANGUAGE plpgsql SECURITY DEFINER;
+--
+-- CREATE TRIGGER on_auth_user_created
+--   AFTER INSERT ON auth.users
+--   FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- That's it! The app as configured uses MongoDB for all application data
+-- and Supabase purely as the authentication provider (Google OAuth + JWT
+-- issuance). The backend verifies tokens with the Supabase service role key.
+-- ═══════════════════════════════════════════════════════════════════════════

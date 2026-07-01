@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "buildCommand": "npm run build",
+  "outputDirectory": "build",
+  "framework": "create-react-app",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/" }
+  ],
+  "env": {
+    "REACT_APP_API_URL": "@alsafina_api_url",
+    "REACT_APP_SUPABASE_URL": "@alsafina_supabase_url",
+    "REACT_APP_SUPABASE_ANON_KEY": "@alsafina_supabase_anon_key"
+  }
+}
